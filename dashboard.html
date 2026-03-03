@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PID Tuning Sandbox - Acoustic Levitation Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #050505;
+            color: #E5E7EB;
+            font-family: 'JetBrains Mono', monospace;
+            overflow: hidden;
+        }
+
+        .neon-green {
+            color: #22C55E;
+        }
+
+        .neon-red {
+            color: #EF4444;
+        }
+
+        .neon-yellow {
+            color: #EAB308;
+        }
+
+        .neon-blue {
+            color: #3B82F6;
+        }
+
+        .bg-neon-green {
+            background-color: #22C55E;
+        }
+
+        .bg-neon-red {
+            background-color: #EF4444;
+        }
+
+        .border-zinc-800 {
+            border-color: #27272a;
+        }
+
+        input[type=range] {
+            accent-color: #22C55E;
+            background: #111;
+        }
+
+        .fluoroscopy-view {
+            border: 2px solid #27272a;
+            box-shadow: inset 0 0 50px rgba(0, 0, 0, 1);
+        }
+
+        .panel {
+            background: rgba(10, 10, 10, 0.8);
+            backdrop-filter: blur(4px);
+        }
+
+        .btn-critical {
+            background-color: #450a0a;
+            color: #EF4444;
+            border: 1px solid #EF4444;
+            transition: all 0.2s;
+        }
+
+        .btn-critical:hover {
+            background-color: #ef4444;
+            color: white;
+            box-shadow: 0 0 15px #EF4444;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 0.8;
+            }
+
+            100% {
+                opacity: 0.3;
+            }
+        }
+
+        .critical-flash {
+            animation: pulse 0.5s infinite alternate;
+        }
+    </style>
+</head>
+
+<body class="h-screen flex flex-col p-4 gap-4">
+    <!-- Header -->
+    <header class="flex justify-between items-center border-b border-zinc-800 pb-2">
+        <div class="flex flex-col">
+            <span class="text-zinc-500 text-[10px] tracking-widest uppercase">SYSTM ACTIVE //
+                PID_TUNING_SANDBOX_v3</span>
+            <h1 class="text-xl font-bold tracking-tighter uppercase whitespace-nowrap neon-green">Acoustic Levitation
+                Simulator</h1>
+        </div>
+        <div class="flex gap-12 items-center">
+            <div class="text-right">
+                <p class="text-[8px] text-zinc-500 uppercase tracking-widest mb-1">Error Offset</p>
+                <p id="error-offset-text" class="text-2xl font-bold neon-green">0.000<span
+                        class="text-xs ml-1">mm</span></p>
+            </div>
+            <div class="w-40">
+                <p class="text-[8px] text-zinc-500 uppercase tracking-widest mb-1">P-Limit Stress</p>
+                <div class="h-2 bg-zinc-900 rounded-full border border-zinc-800 overflow-hidden">
+                    <div id="safety-gauge-bar"
+                        class="h-full bg-neon-green w-0 transition-all duration-300 shadow-[0_0_10px_#22C55E]"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex flex-grow gap-4 overflow-hidden">
+        <!-- Main Simulation Area -->
+        <div class="flex-grow flex flex-col gap-4 overflow-hidden">
+            <div class="flex-grow relative fluoroscopy-view bg-black rounded overflow-hidden">
+                <canvas id="arteryCanvas"></canvas>
+                <div
+                    class="absolute bottom-2 left-2 text-[8px] text-zinc-600 uppercase tracking-widest pointer-events-none">
+                    X-RAY FEED // ARTERY_CENTER // PID_TUNE_MODE
+                </div>
+                <div class="absolute top-2 right-2 flex flex-col items-end gap-1 opacity-50">
+                    <div class="text-[9px] text-zinc-500 uppercase">Acoustic Node Stabilized</div>
+                    <div class="w-32 h-1 bg-zinc-900 rounded-full overflow-hidden">
+                        <div class="h-full bg-blue-500 w-full animate-pulse"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Oscilloscope Panel -->
+            <div class="h-40 panel border border-zinc-800 rounded flex flex-col overflow-hidden">
+                <div class="px-2 py-1 border-b border-zinc-800 flex justify-between items-center">
+                    <span class="text-[9px] text-zinc-500 tracking-widest uppercase">Oscilloscope: Error History
+                        (mm)</span>
+                    <span id="graph-scale" class="text-[9px] text-zinc-600 uppercase">Scale: 0.1mm - 1.0mm range</span>
+                </div>
+                <div class="flex-grow relative bg-black">
+                    <canvas id="errorGraphCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Control Panel -->
+        <aside class="w-80 flex flex-col gap-4 overflow-y-auto pr-1">
+            <!-- Environment Controls -->
+            <div class="panel border border-zinc-800 rounded p-4 flex flex-col gap-4">
+                <h3 class="text-xs font-bold text-zinc-400 border-b border-zinc-800 pb-2 uppercase tracking-widest">
+                    Environment Controls</h3>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex justify-between items-center">
+                        <label class="text-[9px] text-zinc-500 uppercase">Blood Turbulence</label>
+                        <span id="turbulence-val" class="text-[10px] neon-green font-bold">1.5x</span>
+                    </div>
+                    <input id="turbulence-slider" type="range" min="0.1" max="5.0" step="0.1" value="1.5"
+                        class="w-full h-1">
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex justify-between items-center">
+                        <label class="text-[9px] text-zinc-500 uppercase">Patient HR (BPM)</label>
+                        <span id="heartrate-val" class="text-[10px] neon-green font-bold">70</span>
+                    </div>
+                    <input id="heartrate-slider" type="range" min="40" max="180" step="1" value="70" class="w-full h-1">
+                </div>
+
+                <button id="cough-btn"
+                    class="btn-critical w-full py-2 rounded text-[10px] font-bold uppercase tracking-widest mt-2">
+                    Patient Cough (Transient)
+                </button>
+            </div>
+
+            <!-- PID Tuning Controls -->
+            <div class="panel border border-zinc-800 rounded p-4 flex flex-col gap-4">
+                <h3 class="text-xs font-bold text-blue-400 border-b border-zinc-800 pb-2 uppercase tracking-widest">
+                    Acoustic PID Tuning</h3>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex justify-between items-center">
+                        <label class="text-[9px] text-zinc-500 uppercase">Proportional (Kp)</label>
+                        <span id="kp-val" class="text-[10px] neon-blue font-bold">0.080</span>
+                    </div>
+                    <input id="kp-slider" type="range" min="0.0" max="0.1" step="0.001" value="0.08" class="w-full h-1">
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex justify-between items-center">
+                        <label class="text-[9px] text-zinc-500 uppercase">Derivative (Kd)</label>
+                        <span id="kd-val" class="text-[10px] neon-blue font-bold">0.250</span>
+                    </div>
+                    <input id="kd-slider" type="range" min="0.0" max="0.9" step="0.01" value="0.25" class="w-full h-1">
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex justify-between items-center">
+                        <label class="text-[9px] text-zinc-500 uppercase">Integral (Ki)</label>
+                        <span id="ki-val" class="text-[10px] neon-blue font-bold">0.002</span>
+                    </div>
+                    <input id="ki-slider" type="range" min="0.0" max="0.01" step="0.0001" value="0.002"
+                        class="w-full h-1">
+                </div>
+
+                <div class="mt-2 pt-2 border-t border-zinc-800 flex flex-col gap-2">
+                    <button id="auto-calibrate-btn"
+                        class="w-full py-2 bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 border border-blue-500/50 rounded text-[9px] font-bold uppercase tracking-widest transition-all">
+                        Auto-Calibrate (Surgical Grade)
+                    </button>
+                    <button id="reset-pid-btn"
+                        class="text-[8px] text-zinc-600 hover:text-zinc-400 uppercase tracking-widest text-center">Reset
+                        to Default</button>
+                </div>
+            </div>
+
+            <!-- Read Me Block -->
+            <div class="panel border border-zinc-800 rounded p-4 flex flex-col gap-2">
+                <h3 class="text-xs font-bold text-zinc-500 border-b border-zinc-800 pb-2 uppercase tracking-widest">
+                    Simulator Guide</h3>
+                <p class="text-[9px] text-zinc-500 leading-relaxed">
+                    Interactive Contactless Surgery Simulator. Adjust the PID sliders to stabilize the stent against
+                    blood flow turbulence. Keep Error Offset <span class="neon-green">&lt; 0.1mm</span>.
+                </p>
+            </div>
+
+            <!-- Logs -->
+            <div class="panel border border-zinc-800 rounded p-4 flex-grow overflow-hidden flex flex-col">
+                <h3 class="text-xs font-bold text-zinc-400 border-b border-zinc-800 pb-2 uppercase tracking-widest">
+                    System Logs</h3>
+                <div id="log-container" class="mt-2 text-[8px] text-zinc-600 flex flex-col gap-1 overflow-y-auto h-32">
+                    <p>> SYSTEM COLD_BOOT: SUCCESS</p>
+                    <p>> PID_SANDBOX_LINKED: ONLINE</p>
+                    <p>> READY_FOR_TUNING...</p>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Footer -->
+    <footer
+        class="flex justify-between items-center text-[9px] text-zinc-600 uppercase tracking-widest border-t border-zinc-900 pt-2">
+        <div>UTC: 2026-03-03 // NODE: ACOUSTIC_TUNE_03</div>
+        <div class="neon-green">STATUS: TUNING_MODE_ACTIVE</div>
+        <div>made by Miera @miera_zaf</div>
+    </footer>
+
+    <script>
+        const canvas = document.getElementById('arteryCanvas');
+        const ctx = canvas.getContext('2d');
+        const graphCanvas = document.getElementById('errorGraphCanvas');
+        const gctx = graphCanvas.getContext('2d');
+
+        const errorText = document.getElementById('error-offset-text');
+        const safetyBar = document.getElementById('safety-gauge-bar');
+        const logContainer = document.getElementById('log-container');
+
+        // Control Elements
+        const turbSlider = document.getElementById('turbulence-slider');
+        const turbVal = document.getElementById('turbulence-val');
+        const hrSlider = document.getElementById('heartrate-slider');
+        const hrVal = document.getElementById('heartrate-val');
+        const coughBtn = document.getElementById('cough-btn');
+
+        const kpSlider = document.getElementById('kp-slider');
+        const kpVal = document.getElementById('kp-val');
+        const kdSlider = document.getElementById('kd-slider');
+        const kdVal = document.getElementById('kd-val');
+        const kiSlider = document.getElementById('ki-slider');
+        const kiVal = document.getElementById('ki-val');
+        const resetPidBtn = document.getElementById('reset-pid-btn');
+
+        let width, height, gwidth, gheight;
+        function resize() {
+            width = canvas.width = canvas.parentElement.clientWidth;
+            height = canvas.height = canvas.parentElement.clientHeight;
+            gwidth = graphCanvas.width = graphCanvas.parentElement.clientWidth;
+            gheight = graphCanvas.height = graphCanvas.parentElement.clientHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Environment State
+        let turbulence = 1.5;
+        let heartRate = 70;
+        let errorHistory = new Array(250).fill(0);
+
+        let stent = {
+            x: width / 2,
+            y: height / 2,
+            targetX: width / 2,
+            targetY: height / 2,
+            vx: 0,
+            vy: 0,
+            radius: 4
+        };
+
+        // PID State
+        let kp = 0.08, ki = 0.002, kd = 0.25;
+        let integralX = 0, integralY = 0;
+        let lastErrorX = 0, lastErrorY = 0;
+
+        const autoCalibrateBtn = document.getElementById('auto-calibrate-btn');
+
+        // Event Listeners
+        autoCalibrateBtn.onclick = () => {
+            kp = 0.04; kd = 0.50; ki = 0.001;
+            kpSlider.value = kp; kdSlider.value = kd; kiSlider.value = ki;
+            kpVal.innerText = kp.toFixed(3); kdVal.innerText = kd.toFixed(3); kiVal.innerText = ki.toFixed(4);
+            integralX = 0; integralY = 0;
+            addLog(`SYSTEM: AUTO_CALIBRATION_COMPLETE [P=0.04 D=0.50 I=0.001]`, 'neon-blue');
+        };
+
+        turbSlider.oninput = (e) => {
+            turbulence = parseFloat(e.target.value);
+            turbVal.innerText = turbulence.toFixed(1) + 'x';
+        };
+        hrSlider.oninput = (e) => {
+            heartRate = parseInt(e.target.value);
+            hrVal.innerText = heartRate;
+        };
+        coughBtn.onclick = () => {
+            stent.vx += (Math.random() - 0.5) * 45;
+            stent.vy += (Math.random() - 0.5) * 45;
+            addLog(`EVENT: PATIENT_COUGH DETECTED // PID_CORRECTION_SPIKE`, 'neon-red');
+        };
+
+        kpSlider.oninput = (e) => {
+            kp = parseFloat(e.target.value);
+            kpVal.innerText = kp.toFixed(3);
+        };
+        kdSlider.oninput = (e) => {
+            kd = parseFloat(e.target.value);
+            kdVal.innerText = kd.toFixed(3);
+        };
+        kiSlider.oninput = (e) => {
+            ki = parseFloat(e.target.value);
+            kiVal.innerText = ki.toFixed(4);
+        };
+        resetPidBtn.onclick = () => {
+            kp = 0.08; kd = 0.25; ki = 0.002;
+            kpSlider.value = kp; kdSlider.value = kd; kiSlider.value = ki;
+            kpVal.innerText = kp.toFixed(3); kdVal.innerText = kd.toFixed(3); kiVal.innerText = ki.toFixed(4);
+            integralX = 0; integralY = 0;
+            addLog(`SYSTEM: PID_PARAMETERS_RESET_TO_DEFAULT`, 'neon-blue');
+        };
+
+        function addLog(msg, className = '') {
+            const p = document.createElement('p');
+            p.innerText = `> ${msg}`;
+            if (className) p.className = className;
+            logContainer.prepend(p);
+            if (logContainer.children.length > 30) logContainer.lastChild.remove();
+        }
+
+        function update() {
+            const time = Date.now() / 1000;
+            const bps = heartRate / 60;
+            const pulse = Math.sin(time * Math.PI * 2 * bps) * 12;
+            const arteryWidth = (height * 0.45) + pulse;
+
+            // Environmental Forces (Blood Flow + Turbulence)
+            stent.vx += (0.12 + (Math.random() - 0.5) * 0.5) * turbulence;
+            stent.vy += (Math.random() - 0.5) * 0.5 * turbulence;
+
+            // PID ALGORITHM
+            const errX = stent.targetX - stent.x;
+            const errY = stent.targetY - stent.y;
+
+            // Integral calculation with windup cap
+            integralX += errX;
+            integralY += errY;
+            integralX = Math.max(Math.min(integralX, 100), -100);
+            integralY = Math.max(Math.min(integralY, 100), -100);
+
+            // Derivative calculation
+            const derX = errX - lastErrorX;
+            const derY = errY - lastErrorY;
+
+            // Total Correction Calculation (P + I + D)
+            const adjX = (kp * errX) + (ki * integralX) + (kd * derX);
+            const adjY = (kp * errY) + (ki * integralY) + (kd * derY);
+
+            // Apply correction to velocity
+            stent.vx += adjX;
+            stent.vy += adjY;
+
+            // Fluid Damping / Friction
+            stent.vx *= 0.93;
+            stent.vy *= 0.93;
+
+            // Apply final movement
+            stent.x += stent.vx;
+            stent.y += stent.vy;
+
+            lastErrorX = errX;
+            lastErrorY = errY;
+
+            // Display Logic
+            const dist = Math.sqrt(errX * errX + errY * errY);
+            const mmError = (dist * 0.08).toFixed(3);
+            errorText.innerText = mmError;
+
+            errorHistory.push(parseFloat(mmError));
+            errorHistory.shift();
+
+            // Safety Gauge / P-Limit Stress
+            const stress = Math.min(100, dist * 8 + Math.abs(adjX + adjY) * 20);
+            safetyBar.style.width = stress + '%';
+
+            if (stress > 85) {
+                safetyBar.style.backgroundColor = '#EF4444';
+                safetyBar.style.boxShadow = '0 0 15px #EF4444';
+                errorText.className = 'text-2xl font-bold neon-red critical-flash';
+            } else if (stress > 60) {
+                safetyBar.style.backgroundColor = '#EAB308';
+                safetyBar.style.boxShadow = '0 0 10px #EAB308';
+                errorText.className = 'text-2xl font-bold neon-yellow';
+            } else {
+                safetyBar.style.backgroundColor = '#22C55E';
+                safetyBar.style.boxShadow = '0 0 10px #22C55E';
+                errorText.className = 'text-2xl font-bold neon-green';
+            }
+
+            draw(arteryWidth, adjX, adjY);
+            drawGraph();
+            requestAnimationFrame(update);
+        }
+
+        function draw(aw, ax, ay) {
+            ctx.fillStyle = '#050505';
+            ctx.fillRect(0, 0, width, height);
+
+            // Artery Walls
+            const midY = height / 2;
+            ctx.fillStyle = '#450a0a';
+            ctx.fillRect(0, 0, width, midY - aw / 2);
+            ctx.fillRect(0, midY + aw / 2, width, height);
+
+            // Grid
+            ctx.strokeStyle = '#1a1a1a';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+            for (let y = 0; y < height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+
+            // Acoustic Tweezers Visualization
+            const nodeX = width / 2;
+            const waves = 5;
+            for (let i = 0; i < waves; i++) {
+                const off = (i - (waves - 1) / 2) * 25;
+                const wx = nodeX + off + (ax * 5);
+                const grad = ctx.createLinearGradient(0, midY - aw / 2, 0, midY + aw / 2);
+                grad.addColorStop(0, 'rgba(59, 130, 246, 0.05)');
+                grad.addColorStop(0.5, 'rgba(34, 197, 94, 0.15)');
+                grad.addColorStop(1, 'rgba(59, 130, 246, 0.05)');
+
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 1.5 + Math.abs(ax) * 2;
+                ctx.beginPath();
+                ctx.moveTo(wx, midY - aw / 2);
+                ctx.lineTo(wx, midY + aw / 2);
+                ctx.stroke();
+            }
+
+            // Target Indicator (Faint crosshair)
+            ctx.strokeStyle = 'rgba(34, 197, 94, 0.1)';
+            ctx.beginPath();
+            ctx.moveTo(width / 2 - 10, height / 2); ctx.lineTo(width / 2 + 10, height / 2);
+            ctx.moveTo(width / 2, height / 2 - 10); ctx.lineTo(width / 2, height / 2 + 10);
+            ctx.stroke();
+
+            // Stent
+            ctx.fillStyle = '#FFF';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#FFF';
+            ctx.beginPath();
+            ctx.arc(stent.x, stent.y, stent.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function drawGraph() {
+            gctx.fillStyle = '#010101';
+            gctx.fillRect(0, 0, gwidth, gheight);
+
+            // Graph Grid
+            gctx.strokeStyle = '#111';
+            gctx.lineWidth = 1;
+            for (let x = 0; x < gwidth; x += 50) { gctx.beginPath(); gctx.moveTo(x, 0); gctx.lineTo(x, gheight); gctx.stroke(); }
+            for (let y = 0; y < gheight; y += 25) { gctx.beginPath(); gctx.moveTo(0, y); gctx.lineTo(gwidth, y); gctx.stroke(); }
+
+            gctx.beginPath();
+            gctx.lineWidth = 1.5;
+
+            for (let i = 0; i < errorHistory.length; i++) {
+                const x = (i / errorHistory.length) * gwidth;
+                const err = errorHistory[i];
+                const y = gheight - (err * 120); // 1mm = 120px height
+
+                if (err < 0.1) gctx.strokeStyle = '#22C55E';
+                else if (err < 0.25) gctx.strokeStyle = '#EAB308';
+                else gctx.strokeStyle = '#EF4444';
+
+                if (i === 0) gctx.moveTo(x, y);
+                else gctx.lineTo(x, y);
+            }
+            gctx.stroke();
+
+            // Safety Baseline (0.1mm)
+            gctx.strokeStyle = 'rgba(239, 68, 68, 0.15)';
+            gctx.setLineDash([4, 4]);
+            const threshY = gheight - (0.1 * 120);
+            gctx.beginPath(); gctx.moveTo(0, threshY); gctx.lineTo(gwidth, threshY); gctx.stroke();
+            gctx.setLineDash([]);
+        }
+
+        update();
+    </script>
+</body>
+
+</html>
